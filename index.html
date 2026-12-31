@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maç analizi</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#edf0f5;--card:#fff;--ink:#182033;--line:#cbd2df;--acc:#3346c4;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141927;--card:#1d2436;--ink:#e8ebf4;--line:#343e57;--acc:#9aa8ff;--on:#141927}}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 14px;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:460px;margin:auto}
+h1{font-size:2rem;margin:0 0 12px}
+form,nav{display:flex;gap:8px}
+input,button{font:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+input{flex:1;min-width:0}
+button{cursor:pointer}
+form button{background:var(--acc);color:var(--on);font-weight:700}
+.game,.move{display:block;width:100%;text-align:left}
+.game{margin-top:8px}
+#board,#pboard{display:grid;grid-template-columns:repeat(8,1fr);container-type:inline-size}
+.sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:9.5cqw;line-height:1;background:#dde2ec}
+.d{background:#7e8db0}
+.hl{box-shadow:inset 0 0 0 3px #e0a100}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 1px #000}
+.b{color:#111}
+#score{display:flex;gap:8px;margin:10px 0}
+#score div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+#score b{display:block;font-size:1.8rem}
+#wrap{position:relative;margin:10px 0}
+#arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.good{box-shadow:inset 0 0 0 4px #12a150;background:#8fd9a8}
+.bad{box-shadow:inset 0 0 0 4px #d63b3b}
+#pboard{margin:10px 0}
+#levels{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#levels span{display:block;font-size:.85rem;opacity:.75}
+select{font:inherit;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+#bar{height:10px;background:#111;border:1px solid var(--line)}
+#fill{height:100%;width:50%;background:#fff}
+nav button{flex:1}
+#moves{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:10px}
+.move{padding:6px 10px}
+.sel{border:2px solid var(--acc)}
+small{display:block;margin-top:24px}
+a{color:var(--acc)}
+[hidden]{display:none!important}
+.sq{position:relative}
+.hl{box-shadow:none;background:#d9d5ac}.d.hl{background:#a3a583}
+.good{box-shadow:none;background:#b4cdb6}.d.good{background:#829f8d}
+.dot{background-image:radial-gradient(circle,rgba(45,90,65,.35) 17%,transparent 19%)}
+.badge{position:absolute;top:1px;right:1px;min-width:4.8cqw;height:4.8cqw;padding:0 2px;border-radius:9px;color:#fff;text-shadow:none;font:700 2.9cqw/4.8cqw system-ui;text-align:center}
+#info,.talk{white-space:pre-line}
+.talk{border-left:4px solid var(--line);padding-left:10px}
+#info{min-height:10.2em}
+button{touch-action:manipulation;user-select:none}
+nav button{padding:16px}
+#progress{min-height:1.45em;margin:10px 0 0;font-weight:700}
+.co{position:absolute;font:700 2.8cqw/1 system-ui;color:#1c2540;text-shadow:none;pointer-events:none}
+.rank{top:2px;left:2px}
+.file{bottom:2px;right:3px}
+#view.wait :is(#bar,#wrap,nav,#info,#moves){display:none}
+.perf{display:block;font-weight:700;margin-top:6px}
+#go{width:100%;background:var(--acc);color:var(--on);font-weight:700}
+#pstatus{min-height:2.9em}
+#talks{min-height:18em}
+button:disabled{opacity:.4;cursor:default}
+</style>
+</head>
+<body>
+<main>
+<h1>Maç analizi</h1>
+<form id="form"><input id="nick" placeholder="Chess.com nickin" autocapitalize="off" required><button>Ara</button></form>
+<p id="status" role="status"></p>
+<button id="home" hidden>← Botla oyuna dön</button>
+<div id="games"></div>
+<section id="view" hidden>
+  <div id="score"></div>
+  <p id="summary"></p>
+  <button id="go" hidden>Hamleleri incele</button>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
+  <nav><button id="prev">Geri</button><button id="next">İleri</button></nav>
+  <p id="progress" role="status"></p>
+  <p id="info"></p>
+  <div id="moves"></div>
+</section>
+<section id="play">
+  <h2>Botla oyna</h2>
+  <div id="levels"></div>
+  <p><label>Rengin <select id="side"><option value="w">Beyaz</option><option value="b">Siyah</option></select></label>
+  <label>Terfi <select id="promo"><option value="q">Vezir</option><option value="n">At</option><option value="r">Kale</option><option value="b">Fil</option></select></label></p>
+  <p id="pstatus" role="status"></p>
+  <div id="pboard"></div>
+  <nav><button id="undo">← Geri al</button><button id="redo">İleri al →</button></nav>
+  <div id="talks"><p class="talk" id="you" hidden></p>
+  <p class="talk" id="foe" hidden></p></div>
+  <button id="again">Yeni oyun</button>
+</section>
+<small>Bu site Chess.com ile bağlantılı değildir. Analiz motoru: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> (GPL).</small>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const glyph={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+let tags=[],players=[],user='',worker,run=0,fens=[],hist=[],evals=[],at=0,flip=false;
+
+function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
+async function getJSON(url){
+  const r=await fetch(url);
+  if(r.status===404)throw new Error('Bu nick bulunamadı. Yazımı kontrol et.');
+  if(!r.ok)throw new Error('Chess.com cevap vermedi, biraz sonra tekrar dene.');
+  return r.json();
+}
+
+$('form').onsubmit=async e=>{
+  e.preventDefault();
+  stop();
+  const id=run;
+  user=$('nick').value.trim().toLowerCase();
+  $('games').replaceChildren();$('view').hidden=true;$('play').hidden=true;$('home').hidden=false;
+  $('status').textContent='Maçlar aranıyor…';
+  try{
+    const {archives}=await getJSON(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/games/archives`);
+    let list=[];
+    for(let i=archives.length-1;i>=0&&list.length<5;i--){
+      const month=await getJSON(archives[i]);
+      list=list.concat(month.games.filter(g=>g.rules==='chess'&&g.pgn).sort((a,b)=>b.end_time-a.end_time));
+    }
+    if(id!==run)return;
+    $('status').textContent=list.length?'Analiz etmek istediğin maça dokun.':'Bu hesapta standart maç yok.';
+    list.slice(0,5).forEach(showGame);
+  }catch(err){if(id===run)$('status').textContent=err.message}
+};
+
+$('home').onclick=()=>{
+  stop();$('games').replaceChildren();$('status').textContent='';
+  $('view').hidden=true;$('home').hidden=true;$('play').hidden=false;
+};
+
+function showGame(g){
+  const white=g.white.username.toLowerCase()===user;
+  const me=white?g.white:g.black,op=white?g.black:g.white;
+  const draw=['agreed','repetition','stalemate','insufficient','50move','timevsinsufficient'];
+  const res=me.result==='win'?'Kazandın':draw.includes(me.result)?'Berabere':'Kaybettin';
+  const date=new Date(g.end_time*1000).toLocaleDateString('tr-TR');
+  const b=el('button','game',`${res}: Sen (${me.rating}), ${op.username} (${op.rating}), ${g.time_class}, ${date}`);
+  b.onclick=()=>{
+    document.querySelectorAll('.game').forEach(x=>x.classList.remove('sel'));
+    b.classList.add('sel');
+    players=[me,op];
+    analyze(g.pgn,white);
+  };
+  $('games').append(b);
+}
+
+function stop(){run++;if(worker)worker.terminate();worker=null}
+
+function engine(fen,w=worker,depth=12){
+  return new Promise((resolve,reject)=>{
+    let score=0;
+    w.onerror=()=>reject(new Error('Analiz motoru yüklenemedi.'));
+    w.onmessage=e=>{
+      const t=String(e.data),m=t.match(/score (cp|mate) (-?\d+)/);
+      if(m)score=m[1]==='cp'?+m[2]:(+m[2]>0?10000:-10000);
+      if(t.startsWith('bestmove'))resolve({score:fen.split(' ')[1]==='w'?score:-score,best:t.split(' ')[1]});
+    };
+    w.postMessage('position fen '+fen);
+    w.postMessage('go depth '+depth);
+  });
+}
+
+async function analyze(pgn,white){
+  stop();
+  const id=run,game=new Chess();
+  if(!game.load_pgn(pgn)){$('status').textContent='Bu maç okunamadı.';return}
+  hist=game.history({verbose:true});
+  const start=game.header().FEN,replay=start?new Chess(start):new Chess();
+  fens=[replay.fen()];
+  hist.forEach(m=>{replay.move(m.san);fens.push(replay.fen())});
+  evals=[];tags=[];at=0;flip=!white;
+  $('view').hidden=false;$('view').classList.add('wait');$('go').hidden=true;$('summary').textContent='';$('score').replaceChildren();
+  drawMoves();show(0);showScore(white);
+  $('view').scrollIntoView();
+  const src='importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js")';
+  worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  try{
+    for(let i=0;i<fens.length;i++){
+      $('progress').textContent=`Analiz ediliyor: ${i+1} / ${fens.length}`;
+      const pos=new Chess(fens[i]);
+      let ev;
+      if(pos.in_checkmate())ev={score:pos.turn()==='w'?-10000:10000};
+      else if(!pos.moves().length)ev={score:0};
+      else ev=await engine(fens[i]);
+      if(id!==run)return;
+      evals[i]=ev;
+      if(i)tags[i-1]=classify(fens[i-1],hist[i-1],evals[i-1],ev,hist.slice(0,i).map(m=>m.san),i>1?drop(hist[i-2],evals[i-2],evals[i-1]):0);
+      drawMoves();show(at);
+    }
+    showScore(white);
+    $('summary').textContent='Senin hamlelerin: '+Object.entries(TAGS).map(([k,t])=>[t,tags.filter((x,i)=>x===k&&(hist[i].color==='w')===white).length]).filter(x=>x[1]).map(([t,n])=>`${n} ${t[1]} ${t[0]}`).join(', ');
+    $('progress').textContent='Analiz bitti.';$('go').hidden=false;
+  }catch(err){if(id===run)$('progress').textContent=err.message}
+}
+
+const TAGS={brilliant:['!!','Parlak','#2b9a9a'],great:['!','Harika','#4d7db5'],best:['★','En iyi','#56906a'],good:['✓','İyi','#7c9c85'],book:['📖','Kitap','#9c8468'],dubious:['?!','Şüpheli','#c29b3d'],mistake:['?','Hata','#c97d42'],blunder:['??','Büyük hata','#b95454']};
+const OPENINGS={'İtalyan Oyunu':'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3','İspanyol Açılışı':'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7','İskoç Oyunu':'e4 e5 Nf3 Nc6 d4 exd4 Nxd4','Petrov Savunması':'e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4','Viyana Oyunu':'e4 e5 Nc3 Nf6','Sicilya Savunması':'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6','Açık Sicilya':'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4','Kapalı Sicilya':'e4 c5 Nc3 Nc6','Fransız Savunması':'e4 e6 d4 d5 Nc3 Nf6','Fransız, İlerleme':'e4 e6 d4 d5 e5 c5','Caro-Kann':'e4 c6 d4 d5 Nc3 dxe4 Nxe4','Caro-Kann, İlerleme':'e4 c6 d4 d5 e5 Bf5','İskandinav Savunması':'e4 d5 exd5 Qxd5 Nc3','Vezir Gambiti':'d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7','Slav Savunması':'d4 d5 c4 c6 Nf3 Nf6','Londra Sistemi':'d4 d5 Bf4 Nf6 e3','Londra Düzeni':'d4 Nf6 Bf4','Şah Hint Savunması':'d4 Nf6 c4 g6 Nc3 Bg7 e4 d6','Nimzo-Hint':'d4 Nf6 c4 e6 Nc3 Bb4','İngiliz Açılışı':'c4 e5 Nc3 Nf6','Reti Açılışı':'Nf3 d5 g3'};
+const VAL={p:1,n:3,b:3,r:5,q:9,k:0};
+const NAME={p:'Piyon',n:'At',b:'Fil',r:'Kale',q:'Vezir',k:'Şah'};
+const OBJ={p:'piyonu',n:'atı',b:'fili',r:'kaleyi',q:'veziri',k:'şahı'};
+const opening=sans=>Object.keys(OPENINGS).find(n=>(OPENINGS[n]+' ').startsWith(sans.join(' ')+' '));
+const clamp=x=>Math.max(-1000,Math.min(1000,x));
+const uci=m=>m.from+m.to+(m.promotion||'');
+const drop=(m,a,b)=>uci(m)===a.best?0:(clamp(a.score)-clamp(b.score))*(m.color==='w'?1:-1);
+
+// Oynanan taş bedavaya ya da zararına alınabiliyorsa kaç puanlık risk var
+function risk(fen,m){
+  const g=new Chess(fen);g.move(m.san);
+  const takes=g.moves({verbose:true}).filter(x=>x.to===m.to&&x.captured);
+  if(!takes.length||m.piece==='k')return 0;
+  takes.sort((a,b)=>(VAL[a.piece]||10)-(VAL[b.piece]||10));
+  g.move(takes[0].san);
+  const back=g.moves({verbose:true}).some(x=>x.to===m.to&&x.captured);
+  return Math.max(0,VAL[m.piece]-(VAL[m.captured]||0)-(back?VAL[takes[0].piece]:0));
+}
+function classify(fen,m,a,b,sans,prevDrop){
+  if(opening(sans))return 'book';
+  const loss=drop(m,a,b),sign=m.color==='w'?1:-1,top=uci(m)===a.best;
+  if((top||loss<30)&&risk(fen,m)>=2&&b.score*sign>=-50&&a.score*sign<600)return 'brilliant';
+  if(top)return prevDrop>=150?'great':'best';
+  return loss<60?'good':loss<150?'dubious':loss<300?'mistake':'blunder';
+}
+function bestSan(fen,u){
+  const x=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
+  return x?x.san:'';
+}
+// 2-3 satırlık açıklama
+function explain(fen,m,tag,a,b,sans){
+  const g=new Chess(fen);g.move(m.san);
+  let what;
+  if(m.flags.includes('k')||m.flags.includes('q'))what='Rok atıldı: şah güvene alındı, kale oyuna girdi.';
+  else if(m.captured)what=`${NAME[m.piece]}, ${m.to} karesindeki ${OBJ[m.captured]} aldı.`;
+  else if(m.promotion)what=`Piyon ${m.to} karesinde terfi etti.`;
+  else if('nb'.includes(m.piece)&&'18'.includes(m.from[1]))what=`${NAME[m.piece]} ${m.to} karesine geliştirildi ve oyuna katıldı.`;
+  else if(m.piece==='p'&&['c4','d4','e4','d5','e5','c5'].includes(m.to))what=`Piyon ${m.to} karesine sürülerek merkezde alan kazanıldı.`;
+  else what=`${NAME[m.piece]} ${m.from} karesinden ${m.to} karesine gitti.`;
+  const f=g.fen().split(' ');f[1]=m.color;f[3]='-';
+  const hit=new Chess(f.join(' ')).moves({square:m.to,verbose:true}).filter(x=>x.captured&&x.captured!=='k'&&VAL[x.captured]>VAL[m.piece]);
+  if(g.in_checkmate())what+=' Mat!';
+  else if(g.in_check())what+=' Şah çekildi.';
+  else if(hit.length)what+=` ${hit[0].to} karesindeki ${OBJ[hit[0].captured]} tehdit ediyor.`;
+  const t=TAGS[tag];
+  let judge=`${t[0]} ${t[1]}: `;
+  if(tag==='book')judge+=opening(sans)+' teorisinden bir hamle.';
+  else if(tag==='brilliant')judge+='taş feda eden ve konumu koruyan güçlü bir hamle.';
+  else if(tag==='great')judge+='rakibin hatası en doğru şekilde cezalandırıldı.';
+  else if(tag==='best')judge+='bu konumdaki en güçlü seçenek.';
+  else if(tag==='good')judge+='sağlam bir hamle, konum korunuyor.';
+  else judge+=`${bestSan(fen,a.best)} daha iyiydi.`+(risk(fen,m)?` ${m.to} karesindeki taş alınabilir durumda.`:'');
+  const v=b.score,state=Math.abs(v)>=10000?(v>0?'Beyaz mat ediyor.':'Siyah mat ediyor.'):Math.abs(v)<50?'Oyun dengede.':`${v>0?'Beyaz':'Siyah'} ${Math.abs(v)<200?'biraz':'açık ara'} önde.`;
+  return `${what}\n${judge}\n${state}`;
+}
+function renderBoard(box,fen,flipped,last,tag,onTap,pickSq,targets=[]){
+  const cells=[];
+  fen.split(' ')[0].split('/').forEach(row=>{
+    for(const ch of row){if(+ch)for(let i=0;i<+ch;i++)cells.push('');else cells.push(ch)}
+  });
+  const squares=cells.map((p,i)=>{
+    const name='abcdefgh'[i%8]+(8-Math.floor(i/8));
+    let cls='sq';
+    if((i+Math.floor(i/8))%2)cls+=' d';
+    if(last&&(name===last.from||name===last.to))cls+=' hl';
+    if(name===pickSq)cls+=' good';
+    if(targets.includes(name))cls+=' dot';
+    if(p)cls+=p===p.toUpperCase()?' w':' b';
+    const sq=el('div',cls,p?glyph[p.toLowerCase()]+'\uFE0E':'');
+    if(tag&&last&&name===last.to){const b=el('span','badge',TAGS[tag][0]);b.style.background=TAGS[tag][2];sq.append(b)}
+    sq.dataset.n=name;
+    if(onTap)sq.onclick=()=>onTap(name);
+    return sq;
+  });
+  const view=flipped?squares.reverse():squares;
+  view.forEach((sq,j)=>{
+    if(j%8===0)sq.append(el('span','co rank',sq.dataset.n[1]));
+    if(j>=56)sq.append(el('span','co file',sq.dataset.n[0]));
+  });
+  box.replaceChildren(...view);
+}
+
+function accuracy(color){
+  const win=cp=>100/(1+Math.exp(-0.00368208*Math.max(-1000,Math.min(1000,cp))));
+  if(evals.length<fens.length)return '…';
+  const list=[];
+  hist.forEach((m,i)=>{
+    if(m.color!==color)return;
+    const drop=m.from+m.to+(m.promotion||'')===evals[i].best?0:Math.max(0,(win(evals[i].score)-win(evals[i+1].score))*(color==='w'?1:-1));
+    list.push(Math.max(1,Math.min(100,103.1668*Math.exp(-0.04354*drop)-3.1669)));
+  });
+  if(!list.length)return '-';
+  const mean=list.reduce((a,x)=>a+x,0)/list.length;
+  const harmonic=list.length/list.reduce((a,x)=>a+1/x,0);
+  return ((mean+harmonic)/2).toFixed(1);
+}
+// Tahmini oynanış reytingi: ortalama kayıp + oyuncunun ELO'su
+function performance_(color,elo){
+  if(evals.length<fens.length)return '…';
+  const losses=hist.flatMap((m,i)=>m.color===color?[Math.min(500,Math.max(0,drop(m,evals[i],evals[i+1])))]:[]);
+  if(!losses.length)return '-';
+  const est=3100*Math.exp(-0.01*losses.reduce((a,x)=>a+x,0)/losses.length);
+  return '≈'+Math.round((est+elo)/100)*50;
+}
+function showScore(white){
+  $('score').replaceChildren(...[[players[0],white?'w':'b'],[players[1],white?'b':'w']].map(([p,c])=>{
+    const box=el('div','',`${p.username} · ELO ${p.rating}`);
+    box.append(el('b','',accuracy(c)),'100 üzerinden',el('span','perf','Oynanış: '+performance_(c,p.rating)));
+    return box;
+  }));
+}
+function arrow(uci,color){
+  const xy=sq=>{let x='abcdefgh'.indexOf(sq[0])+.5,y=8.5-Number(sq[1]);return flip?[8-x,8-y]:[x,y]};
+  const [x1,y1]=xy(uci.slice(0,2)),[x2,y2]=xy(uci.slice(2,4));
+  const a=Math.atan2(y2-y1,x2-x1);
+  const pt=(d,s)=>`${x2-d*Math.cos(a)-s*Math.sin(a)},${y2-d*Math.sin(a)+s*Math.cos(a)}`;
+  return `<g opacity=".85" stroke="${color}" fill="${color}"><line x1="${x1}" y1="${y1}" x2="${x2-.35*Math.cos(a)}" y2="${y2-.35*Math.sin(a)}" stroke-width=".16"/><polygon stroke="none" points="${x2},${y2} ${pt(.45,.28)} ${pt(.45,-.28)}"/></g>`;
+}
+
+function drawMoves(){
+  $('moves').replaceChildren(...hist.map((m,i)=>{
+    const l=tags[i];
+    const b=el('button','move'+(at===i+1?' sel':''),`${Math.floor(i/2)+1}${i%2?'…':'.'} ${m.san}${l?' '+TAGS[l][0]:''}`);
+    b.onclick=()=>show(i+1);
+    return b;
+  }));
+}
+
+function show(n){
+  at=Math.max(0,Math.min(fens.length-1,n));
+  const last=hist[at-1],tag=tags[at-1],ev=evals[at];
+  renderBoard($('board'),fens[at],flip,last,tag);
+  const showBest=tag&&!['book','best','great','brilliant'].includes(tag)&&uci(last)!==evals[at-1].best;
+  $('arrows').innerHTML=showBest?arrow(evals[at-1].best,'#5b9a70'):'';
+  $('info').textContent=!last?'Başlangıç konumu.':tag?`${last.san}\n${explain(fens[at-1],last,tag,evals[at-1],ev,hist.slice(0,at).map(m=>m.san))}`:`${last.san}: analiz bekleniyor…`;
+  $('fill').style.width=ev?Math.max(0,Math.min(100,50+ev.score/20))+'%':'50%';
+  document.querySelectorAll('.move').forEach((b,i)=>b.classList.toggle('sel',i===at-1));
+}
+
+$('go').onclick=()=>{$('view').classList.remove('wait');$('go').hidden=true;$('progress').textContent='';show(0)};
+$('prev').onclick=()=>show(at-1);
+$('next').onclick=()=>show(at+1);
+document.onkeydown=e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowLeft')show(at-1);
+  if(e.key==='ArrowRight')show(at+1);
+};
+
+// Botlar: en zayıftan en güçlüye. ELO değerleri tahminidir.
+const LEVELS=[
+  {name:'Acemi',elo:'≈250',skill:0,go:'depth 1',rand:.7},
+  {name:'Çaylak',elo:'≈500',skill:0,go:'depth 1',rand:.4},
+  {name:'Hevesli',elo:'≈800',skill:0,go:'depth 2',rand:.2},
+  {name:'Kulüpçü',elo:'≈1100',skill:2,go:'depth 3',rand:.07},
+  {name:'Tecrübeli',elo:'≈1400',skill:5,go:'depth 5',rand:0},
+  {name:'Uzman',elo:'≈1800',skill:10,go:'depth 8',rand:0},
+  {name:'Usta',elo:'≈2200',skill:15,go:'depth 11',rand:0},
+  {name:'Şampiyon',elo:'2800+',skill:20,go:'movetime 4000',rand:0,book:true}
+];
+let level=0,pg,bot,pid=0,pick=null,me='w',lastMove=null,busy=false,book=null;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const key=g=>g.fen().split(' ').slice(0,4).join(' ');
+const any=a=>a[Math.floor(Math.random()*a.length)];
+
+// Magnus Carlsen'in son maçlarından açılış kitabı
+async function loadBook(){
+  if(book)return;
+  book={};
+  try{
+    const {archives}=await getJSON('https://api.chess.com/pub/player/magnuscarlsen/games/archives');
+    let games=[];
+    for(let i=archives.length-1;i>=0&&games.length<200;i--){
+      games=games.concat((await getJSON(archives[i])).games.filter(g=>g.rules==='chess'&&g.pgn&&!g.initial_setup?.includes(' b ')));
+    }
+    for(let n=0;n<Math.min(200,games.length);n++){
+      const g=games[n],color=g.white.username.toLowerCase()==='magnuscarlsen'?'w':'b';
+      const sans=(g.pgn.split(/\r?\n\r?\n/)[1]||'').replace(/\{[^}]*\}/g,'').replace(/\d+\.+/g,'').trim().split(/\s+/).slice(0,20);
+      const c=new Chess();
+      for(const san of sans){
+        const k=key(c),turn=c.turn();
+        if(!c.move(san))break;
+        if(turn===color)(book[k]=book[k]||[]).push(san);
+      }
+      if(n%10===0)await wait(0);
+    }
+  }catch(err){book=null}
+}
+
+let judgeW,prevEval=null,prevDrop=0,sans=[],lastTag='',records=[],future=[];
+const mkEngine=()=>new Worker(URL.createObjectURL(new Blob(['importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js")'],{type:'text/javascript'})));
+function drawPlay(){
+  const targets=pick?pg.moves({square:pick,verbose:true}).map(m=>m.to):[];
+  renderBoard($('pboard'),pg.fen(),me==='b',lastMove,lastTag,tap,pick,targets);
+}
+function updateNav(){
+  $('undo').disabled=busy||!records.some(r=>r.box==='you');
+  $('redo').disabled=busy||!future.length;
+}
+function restore(){
+  const last=records[records.length-1];
+  prevEval=last?last.after:null;prevDrop=last?last.drop:0;
+  lastMove=last?last.move:null;lastTag=last?last.tag:'';
+  sans=records.map(r=>r.move.san);pick=null;
+  for(const box of ['you','foe']){
+    const r=records.filter(x=>x.box===box).pop();
+    $(box).hidden=!r;$(box).textContent=r?r.text:'';
+  }
+  drawPlay();say();
+}
+// Sıra tekrar sana gelene kadar geri / ileri sarar
+function undo(){
+  if(busy||!records.some(r=>r.box==='you'))return;
+  do{future.push(records.pop());pg.undo()}while(records.length&&pg.turn()!==me);
+  restore();
+}
+function redo(){
+  if(busy||!future.length)return;
+  do{const r=future.pop();pg.move(r.move.san);records.push(r)}while(future.length&&pg.turn()!==me);
+  restore();
+}
+function say(){
+  updateNav();
+  const lv=LEVELS[level];
+  let t=`${lv.name} (${lv.elo}). Sıra sende.`;
+  if(pg.in_checkmate())t=pg.turn()===me?'Mat! Bot kazandı.':'Mat! Sen kazandın.';
+  else if(pg.game_over())t='Oyun berabere.';
+  else if(pg.turn()!==me)t=`${lv.name} düşünüyor…`;
+  $('pstatus').textContent=t;
+}
+async function evalFen(fen){
+  const g=new Chess(fen);
+  if(g.in_checkmate())return {score:g.turn()==='w'?-10000:10000};
+  if(!g.moves().length)return {score:0};
+  return engine(fen,judgeW,10);
+}
+// Oynanan hamleyi değerlendirip açıklar
+async function review(fen,m,box,who,id){
+  sans.push(m.san);
+  lastMove=m;lastTag='';drawPlay();
+  $(box).hidden=false;$(box).textContent=`${who}: ${m.san}\nDeğerlendiriliyor…`;
+  const a=prevEval||await evalFen(fen),b=await evalFen(pg.fen());
+  if(id!==pid)return;
+  lastTag=classify(fen,m,a,b,sans,prevDrop);
+  prevDrop=drop(m,a,b);prevEval=b;
+  $(box).textContent=`${who}: ${m.san}\n${explain(fen,m,lastTag,a,b,sans)}`;
+  records.push({box,move:m,tag:lastTag,after:b,drop:prevDrop,text:$(box).textContent});
+  drawPlay();
+}
+async function tap(name){
+  if(busy||pg.game_over()||pg.turn()!==me)return;
+  const fen=pg.fen(),move=pick&&pg.move({from:pick,to:name,promotion:$('promo').value});
+  if(!move){const p=pg.get(name);pick=p&&p.color===me?name:null;drawPlay();return}
+  pick=null;busy=true;future=[];updateNav();
+  const id=pid;
+  try{
+    await review(fen,move,'you','Senin hamlen',id);
+    if(id===pid)await botTurn();
+  }catch(err){if(id===pid)$('pstatus').textContent=err.message}
+}
+function think(go){
+  return new Promise((resolve,reject)=>{
+    if(!bot)bot=mkEngine();
+    bot.onerror=()=>reject(new Error('Bot yüklenemedi, sayfayı yenile.'));
+    bot.onmessage=e=>{const t=String(e.data);if(t.startsWith('bestmove'))resolve(t.split(' ')[1])};
+    bot.postMessage('setoption name Skill Level value '+LEVELS[level].skill);
+    bot.postMessage('position fen '+pg.fen());
+    bot.postMessage('go '+go);
+  });
+}
+async function botTurn(){
+  if(pg.game_over()){busy=false;say();return}
+  say();
+  const id=pid,lv=LEVELS[level];
+  busy=true;
+  if(lv.book){$('pstatus').textContent='Şampiyon hazırlanıyor…';await loadBook()}
+  await wait(600);
+  if(id!==pid)return;
+  say();
+  let move;
+  const known=lv.book&&book&&book[key(pg)];
+  if(known)move=any(known);
+  else if(Math.random()<lv.rand)move=any(pg.moves());
+  else{
+    const u=await think(lv.go);
+    move={from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]};
+  }
+  if(id!==pid)return;
+  const fen=pg.fen(),done=pg.move(move);
+  await review(fen,done,'foe','Botun hamlesi',id);
+  if(id!==pid)return;
+  busy=false;say();
+}
+function newGame(){
+  pid++;
+  if(bot){bot.terminate();bot=null}
+  if(judgeW)judgeW.terminate();
+  try{judgeW=mkEngine()}catch(e){judgeW=null}
+  pg=new Chess();me=$('side').value;pick=lastMove=null;busy=false;
+  prevEval=null;prevDrop=0;sans=[];lastTag='';records=[];future=[];
+  $('you').hidden=$('foe').hidden=true;
+  drawPlay();say();
+  if(!judgeW){$('pstatus').textContent='Motor bu önizlemede çalışmıyor. Siteni tarayıcıda aç.';busy=true;return}
+  if(me==='b')botTurn().catch(err=>$('pstatus').textContent=err.message);
+}
+
+LEVELS.forEach((lv,i)=>{
+  const b=el('button',i?'lv':'lv sel',`${i+1}. ${lv.name}`);
+  b.append(el('span','',lv.elo+' ELO'));
+  b.onclick=()=>{
+    level=i;
+    document.querySelectorAll('.lv').forEach(x=>x.classList.toggle('sel',x===b));
+    newGame();
+  };
+  $('levels').append(b);
+});
+$('again').onclick=newGame;
+$('undo').onclick=undo;
+$('redo').onclick=redo;
+$('side').onchange=newGame;
+newGame();
+</script>
+</body>
+</html>
